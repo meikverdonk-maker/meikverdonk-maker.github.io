@@ -220,7 +220,7 @@
         let turbines = [];
         const turbineSpacing = 350;
         const turbineWidth = 40;
-        const gapSize = 198;
+        const gapSize = 218; // Increased by 10% from 198 for easier gameplay
         
         // Clouds array
         let clouds = [];
@@ -461,13 +461,59 @@
                 const gannetRight = gannet.x + gannet.width - 10;
                 const gannetTop = gannet.y + 5;
                 const gannetBottom = gannet.y + gannet.height - 5;
+                const gannetCenterX = gannet.x + gannet.width / 2;
+                const gannetCenterY = gannet.y + gannet.height / 2;
                 
                 const turbineLeft = turbine.x;
                 const turbineRight = turbine.x + turbineWidth;
                 
+                // Check collision with turbine towers
                 if (gannetRight > turbineLeft && gannetLeft < turbineRight) {
                     if (gannetTop < turbine.topHeight || gannetBottom > turbine.topHeight + gapSize) {
                         gameOver();
+                        return;
+                    }
+                }
+                
+                // Check collision with rotating blades (top turbine)
+                const topBladeCenterX = turbine.x + 20;
+                const topBladeCenterY = turbine.topHeight - 15;
+                const bladeLength = 70;
+                
+                // Calculate distance from gannet center to blade center
+                const topDistX = gannetCenterX - topBladeCenterX;
+                const topDistY = gannetCenterY - topBladeCenterY;
+                const topDistance = Math.sqrt(topDistX * topDistX + topDistY * topDistY);
+                
+                // If within blade radius, check more precisely
+                if (topDistance < bladeLength + 30) {
+                    // Check if gannet is within the blade sweep area
+                    if (Math.abs(topDistX) < bladeLength + 20 && Math.abs(topDistY) < bladeLength + 20) {
+                        // Additional check: is gannet in the actual blade area?
+                        if (topDistance < bladeLength) {
+                            gameOver();
+                            return;
+                        }
+                    }
+                }
+                
+                // Check collision with rotating blades (bottom turbine)
+                const bottomBladeCenterX = turbine.x + 20;
+                const bottomBladeCenterY = turbine.topHeight + gapSize + 15;
+                
+                const bottomDistX = gannetCenterX - bottomBladeCenterX;
+                const bottomDistY = gannetCenterY - bottomBladeCenterY;
+                const bottomDistance = Math.sqrt(bottomDistX * bottomDistX + bottomDistY * bottomDistY);
+                
+                // If within blade radius, check more precisely
+                if (bottomDistance < bladeLength + 30) {
+                    // Check if gannet is within the blade sweep area
+                    if (Math.abs(bottomDistX) < bladeLength + 20 && Math.abs(bottomDistY) < bladeLength + 20) {
+                        // Additional check: is gannet in the actual blade area?
+                        if (bottomDistance < bladeLength) {
+                            gameOver();
+                            return;
+                        }
                     }
                 }
             });
