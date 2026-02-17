@@ -108,6 +108,102 @@
             background: #FF8C00;
         }
         
+        #nameEntry {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 25px;
+            border: 4px solid #FFA500;
+            display: none;
+            text-align: center;
+            z-index: 11;
+            max-width: 90%;
+        }
+        
+        #nameEntry h2 {
+            margin: 0 0 15px 0;
+            font-size: 24px;
+            color: #FFA500;
+        }
+        
+        #nameEntry p {
+            font-size: 14px;
+            margin: 10px 0;
+        }
+        
+        #nameEntry input {
+            font-family: 'Courier New', monospace;
+            font-size: 18px;
+            padding: 10px;
+            margin: 10px 0;
+            width: 200px;
+            max-width: 100%;
+            text-align: center;
+            border: 2px solid #FFA500;
+            background: #333;
+            color: white;
+        }
+        
+        #nameEntry button {
+            background: #FFA500;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            font-size: 16px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            margin: 5px;
+            border-radius: 5px;
+        }
+        
+        #nameEntry button:hover {
+            background: #FF8C00;
+        }
+        
+        #highscoreDisplay {
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 15px;
+            margin-top: 15px;
+            border-radius: 5px;
+            max-width: 300px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        
+        #highscoreDisplay h3 {
+            color: #FFA500;
+            margin-bottom: 10px;
+            font-size: 18px;
+        }
+        
+        #highscoreDisplay ol {
+            list-style-position: inside;
+            padding: 0;
+            margin: 0;
+        }
+        
+        #highscoreDisplay li {
+            padding: 5px;
+            margin: 3px 0;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            font-size: 14px;
+        }
+        
+        #highscoreDisplay .score-name {
+            color: #FFA500;
+            font-weight: bold;
+        }
+        
+        #highscoreDisplay .score-points {
+            float: right;
+            color: white;
+        }
+        
         @media (max-width: 768px) {
             #score {
                 font-size: 18px;
@@ -130,6 +226,14 @@
             <p>The gannet hit a wind turbine!</p>
             <button onclick="restartGame()">PLAY AGAIN</button>
         </div>
+        <div id="nameEntry">
+            <h2>NEW HIGHSCORE!</h2>
+            <p id="highscoreRank"></p>
+            <p>Enter your name (max 12 characters):</p>
+            <input type="text" id="playerName" maxlength="12" placeholder="Your Name">
+            <br>
+            <button onclick="submitHighscore()">SUBMIT</button>
+        </div>
     </div>
     
     <div id="ui">
@@ -138,6 +242,10 @@
             <span id="desktopInstructions">Press SPACE or Click to FLAP</span>
             <span id="mobileInstructions" style="display:none;">Tap to FLAP</span>
             | Avoid the wind turbines!
+        </div>
+        <div id="highscoreDisplay">
+            <h3>🏆 TOP 5 HIGHSCORES 🏆</h3>
+            <ol id="highscoreList"></ol>
         </div>
     </div>
 
@@ -149,6 +257,100 @@
             document.getElementById('desktopInstructions').style.display = 'none';
             document.getElementById('mobileInstructions').style.display = 'inline';
         }
+        
+        // Highscore system
+        const HIGHSCORE_KEY = 'gannet_game_highscores';
+        
+        function getHighscores() {
+            const stored = localStorage.getItem(HIGHSCORE_KEY);
+            if (stored) {
+                try {
+                    return JSON.parse(stored);
+                } catch (e) {
+                    return [];
+                }
+            }
+            return [];
+        }
+        
+        function saveHighscores(highscores) {
+            localStorage.setItem(HIGHSCORE_KEY, JSON.stringify(highscores));
+            displayHighscores();
+        }
+        
+        function displayHighscores() {
+            const highscores = getHighscores();
+            const list = document.getElementById('highscoreList');
+            
+            if (highscores.length === 0) {
+                list.innerHTML = '<li style="list-style: none; text-align: center; color: #999;">No scores yet!</li>';
+            } else {
+                list.innerHTML = highscores.map((score, index) => 
+                    `<li><span class="score-name">${score.name}</span><span class="score-points">${score.score} pts</span></li>`
+                ).join('');
+            }
+        }
+        
+        function isHighscore(score) {
+            const highscores = getHighscores();
+            if (highscores.length < 5) return true;
+            return score > highscores[highscores.length - 1].score;
+        }
+        
+        function getHighscoreRank(score) {
+            const highscores = getHighscores();
+            for (let i = 0; i < highscores.length; i++) {
+                if (score > highscores[i].score) {
+                    return i + 1;
+                }
+            }
+            return highscores.length + 1;
+        }
+        
+        function showNameEntry(score) {
+            const rank = getHighscoreRank(score);
+            document.getElementById('highscoreRank').textContent = `You got rank #${rank} with ${score} points!`;
+            document.getElementById('nameEntry').style.display = 'block';
+            document.getElementById('playerName').value = '';
+            document.getElementById('playerName').focus();
+            
+            // Allow Enter key to submit
+            document.getElementById('playerName').onkeypress = function(e) {
+                if (e.key === 'Enter') {
+                    submitHighscore();
+                }
+            };
+        }
+        
+        function submitHighscore() {
+            const name = document.getElementById('playerName').value.trim();
+            if (!name) {
+                alert('Please enter your name!');
+                return;
+            }
+            
+            const highscores = getHighscores();
+            const newEntry = { name: name, score: score };
+            
+            // Add new score
+            highscores.push(newEntry);
+            
+            // Sort by score (descending)
+            highscores.sort((a, b) => b.score - a.score);
+            
+            // Keep only top 5
+            highscores.splice(5);
+            
+            // Save
+            saveHighscores(highscores);
+            
+            // Hide name entry, show game over
+            document.getElementById('nameEntry').style.display = 'none';
+            document.getElementById('gameOver').style.display = 'block';
+        }
+        
+        // Display highscores on load
+        displayHighscores();
         
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d', { alpha: false });
@@ -571,7 +773,13 @@
         function gameOver() {
             gameRunning = false;
             document.getElementById('finalScore').textContent = 'Final Score: ' + score;
-            document.getElementById('gameOver').style.display = 'block';
+            
+            // Check if it's a highscore
+            if (isHighscore(score) && score > 0) {
+                showNameEntry(score);
+            } else {
+                document.getElementById('gameOver').style.display = 'block';
+            }
         }
         
         // Restart game
