@@ -249,6 +249,8 @@
         </div>
     </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
     <script>
         // Detect mobile device
         const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
@@ -258,28 +260,63 @@
             document.getElementById('mobileInstructions').style.display = 'inline';
         }
         
-        // Highscore system
-        const HIGHSCORE_KEY = 'gannet_game_highscores';
+// 🔹 SUPABASE CONFIG
+const SUPABASE_URL = "https://khrxkgzzpqtjojgmkldl.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtocnhrZ3p6cHF0am9qZ21rbGRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE0MjA2NjEsImV4cCI6MjA4Njk5NjY2MX0.sNB0643w65c52b7-NbLjGFsLvT5La0UBJo4ZyNEOHEM";
+
+const supabaseClient = (window.supabase && typeof window.supabase.createClient === 'function')
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+        // Highscore system using localStorage (works everywhere, all browsers, all devices)
+        const STORAGE_KEY = 'gannet_game_highscores';
         
-        function getHighscores() {
-            const stored = localStorage.getItem(HIGHSCORE_KEY);
-            if (stored) {
+        let highscoresCache = [];
+        
+        async function getHighscores() {
+            if (!supabaseClient) {
                 try {
-                    return JSON.parse(stored);
+                    highscoresCache = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
                 } catch (e) {
-                    return [];
+                    console.error('Error loading local highscores:', e);
+                    highscoresCache = [];
                 }
+                displayHighscores();
+                return highscoresCache;
             }
-            return [];
+
+            const { data, error } = await supabaseClient
+                .from('highscores')
+                .select('*')
+                .order('score', { ascending: false })
+                .limit(5);
+
+            if (error) {
+                console.error(error);
+                highscoresCache = [];
+                displayHighscores();
+                return [];
+            }
+
+            highscoresCache = data;
+            displayHighscores();
+            return data;
         }
         
         function saveHighscores(highscores) {
-            localStorage.setItem(HIGHSCORE_KEY, JSON.stringify(highscores));
-            displayHighscores();
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(highscores));
+                highscoresCache = highscores;
+                displayHighscores();
+                return true;
+            } catch (e) {
+                console.error('Error saving highscores:', e);
+                return false;
+            }
         }
         
         function displayHighscores() {
-            const highscores = getHighscores();
+            const highscores = highscoresCache;
             const list = document.getElementById('highscoreList');
             
             if (highscores.length === 0) {
@@ -292,13 +329,13 @@
         }
         
         function isHighscore(score) {
-            const highscores = getHighscores();
+            const highscores = highscoresCache;
             if (highscores.length < 5) return true;
             return score > highscores[highscores.length - 1].score;
         }
         
         function getHighscoreRank(score) {
-            const highscores = getHighscores();
+            const highscores = highscoresCache;
             for (let i = 0; i < highscores.length; i++) {
                 if (score > highscores[i].score) {
                     return i + 1;
@@ -307,12 +344,16 @@
             return highscores.length + 1;
         }
         
-        function showNameEntry(score) {
-            const rank = getHighscoreRank(score);
-            document.getElementById('highscoreRank').textContent = `You got rank #${rank} with ${score} points!`;
+        function showNameEntry(finalScore) {
+            const rank = getHighscoreRank(finalScore);
+            document.getElementById('highscoreRank').textContent = `You got rank #${rank} with ${finalScore} points!`;
             document.getElementById('nameEntry').style.display = 'block';
             document.getElementById('playerName').value = '';
-            document.getElementById('playerName').focus();
+            
+            // Focus on mobile-friendly way
+            setTimeout(() => {
+                document.getElementById('playerName').focus();
+            }, 100);
             
             // Allow Enter key to submit
             document.getElementById('playerName').onkeypress = function(e) {
@@ -322,35 +363,52 @@
             };
         }
         
-        function submitHighscore() {
+        async function submitHighscore() {
             const name = document.getElementById('playerName').value.trim();
             if (!name) {
                 alert('Please enter your name!');
                 return;
             }
-            
-            const highscores = getHighscores();
-            const newEntry = { name: name, score: score };
-            
-            // Add new score
-            highscores.push(newEntry);
-            
-            // Sort by score (descending)
-            highscores.sort((a, b) => b.score - a.score);
-            
-            // Keep only top 5
-            highscores.splice(5);
-            
-            // Save
-            saveHighscores(highscores);
-            
-            // Hide name entry, show game over
+
+            if (!supabaseClient) {
+                const updated = [...highscoresCache, { name: name, score: score }]
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 5);
+                saveHighscores(updated);
+                document.getElementById('nameEntry').style.display = 'none';
+                document.getElementById('gameOver').style.display = 'block';
+                return;
+            }
+
+            const { error } = await supabaseClient
+                .from('highscores')
+                .insert([
+                    { name: name, score: score }
+                ]);
+
+            if (error) {
+                alert('Error saving score.');
+                console.error(error);
+                return;
+            }
+
             document.getElementById('nameEntry').style.display = 'none';
             document.getElementById('gameOver').style.display = 'block';
+
+            await getHighscores(); // Refresh leaderboard
         }
         
-        // Display highscores on load
-        displayHighscores();
+if (supabaseClient) {
+    supabaseClient
+      .channel('highscores')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'highscores' }, () => {
+          getHighscores();
+      })
+      .subscribe();
+}
+
+        // Load and display highscores on start
+        getHighscores();
         
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d', { alpha: false });
@@ -784,6 +842,11 @@
         
         // Restart game
         function restartGame() {
+            // Hide both game over and name entry screens
+            document.getElementById('gameOver').style.display = 'none';
+            document.getElementById('nameEntry').style.display = 'none';
+            
+            // Reset game state
             gameRunning = true;
             score = 0;
             gameSpeed = 2;
@@ -794,11 +857,21 @@
             turbines = [];
             initClouds();
             document.getElementById('score').textContent = 'Score: 0';
-            document.getElementById('gameOver').style.display = 'none';
+            
+            // Reload highscores from server
+            getHighscores().then(() => {
+                displayHighscores();
+            });
         }
         
         // Flap function
         function flap() {
+            // Prevent flapping if game over screen or name entry is visible
+            if (document.getElementById('gameOver').style.display === 'block' || 
+                document.getElementById('nameEntry').style.display === 'block') {
+                return;
+            }
+            
             if (!gameRunning) {
                 gameRunning = true;
             }
